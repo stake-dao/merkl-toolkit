@@ -8,7 +8,7 @@ import type { Distribution, IncentiveDistribution } from "../interfaces/Distribu
 import type { DistributionData } from "../interfaces/DistributionData";
 import type { MerkleData } from "../interfaces/MerkleData";
 import { isTrustedIncentive } from "../utils/merkl";
-import { openEmptyRound, read, write } from "./round";
+import { openEmptyRound, read, write } from "./firm_round";
 
 const token = { address: getAddress("0xc0c17dd08263c16f6b64e772fb9b723bf1344ddf"), symbol: "pmUSD", decimals: 18 };
 
@@ -100,7 +100,7 @@ export async function applyPmusdRecovery(
         throw new Error("pmUSD recovery allocations do not match the reimbursed amount");
     }
 
-    const round = pending ? last : openEmptyRound(dir, index, block);
+    const round = pending ? last : openEmptyRound(dir, index, block, "pmUSD");
     const distribution = pending ?? { timestamp: round.timestamp, blockNumber: round.blockNumber, incentives: [] };
     distribution.incentives.push(...credits);
     write(roundFile(round), distribution);
