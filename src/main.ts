@@ -1,5 +1,5 @@
+import "dotenv/config";
 import { fetchIncentives } from "./1_incentives";
-import * as dotenv from 'dotenv';
 import { distribute } from "./2_distribution";
 import { generateMerkle } from "./3_merkle";
 import { check } from "./4_check";
@@ -13,8 +13,6 @@ import { readActiveBaseline } from "./utils/merkle";
 import { getLastDistributionsData } from "./utils/distributionData";
 import { getClient } from "./utils/rpc";
 import { writeIncentives } from "./utils/incentives";
-
-dotenv.config();
 
 const main = async () => {
     // Stop before advancing incentive cursors if an on-chain recovery has not
