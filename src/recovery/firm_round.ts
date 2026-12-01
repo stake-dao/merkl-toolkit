@@ -11,9 +11,9 @@ import type { MerkleData } from "../interfaces/MerkleData";
 import { safeStringify } from "../utils/parse";
 import { FIRM_RECOVERY, reassignFirmBalance, repairFirmDistribution, repairFirmEarned } from "./firm";
 
-const read = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8"));
+export const read = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8"));
 
-function write(file: string, value: unknown) {
+export function write(file: string, value: unknown) {
     const temporary = file + "." + randomUUID() + ".tmp";
     try {
         fs.writeFileSync(temporary, safeStringify(value));
@@ -77,27 +77,7 @@ export async function prepareFirmRecovery(
             }
             const last = index[index.length - 1];
             if (!last.sentOnchain) return;
-            const timestamp = Number(block.timestamp);
-            const blockNumber = Number(block.number);
-            if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(blockNumber) ||
-                timestamp <= last.timestamp || blockNumber <= last.blockNumber) {
-                throw new Error("FiRM recovery requires a newer block for its empty distribution");
-            }
-
-            // Only needed if distribute() produced no window. Reuse an interrupted
-            // empty round and never overwrite a real distribution at that timestamp.
-            const folder = roundDir(timestamp);
-            const distributionFile = path.join(folder, "distribution.json");
-            if (fs.existsSync(distributionFile)) {
-                const existing = read<Distribution>(distributionFile);
-                if (existing.timestamp !== timestamp || existing.blockNumber !== blockNumber || existing.incentives.length !== 0) {
-                    throw new Error("Conflicting distribution at the FiRM recovery timestamp");
-                }
-            } else {
-                fs.mkdirSync(folder, { recursive: true });
-                write(distributionFile, { blockNumber, timestamp, incentives: [] });
-            }
-            write(indexFile, [...index, { timestamp, blockNumber, sentOnchain: false }]);
+            openEmptyRound(dir, index, block, "FiRM");
         },
         async confirmUnclaimed() {
             if ((await readClaim()).claimed !== 0n) throw new Error("FiRM escrow DOLA claimed before Merkle export");
@@ -107,4 +87,32 @@ export async function prepareFirmRecovery(
             if (repaired !== history) write(historyFile, repaired);
         },
     };
+}
+
+/** Reuse an interrupted empty round and never overwrite an ordinary distribution. */
+export function openEmptyRound(
+    dir: string, index: DistributionData[], block: { timestamp: bigint; number: bigint }, recovery: "FiRM" | "pmUSD",
+): DistributionData {
+    const last = index[index.length - 1];
+    const timestamp = Number(block.timestamp);
+    const blockNumber = Number(block.number);
+    if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(blockNumber) ||
+        timestamp <= last.timestamp || blockNumber <= last.blockNumber) {
+        throw new Error(`${recovery} recovery requires a newer block for its empty distribution`);
+    }
+
+    const folder = path.join(dir, "distributions", String(timestamp));
+    const file = path.join(folder, "distribution.json");
+    if (fs.existsSync(file)) {
+        const existing = read<Distribution>(file);
+        if (existing.timestamp !== timestamp || existing.blockNumber !== blockNumber || existing.incentives.length !== 0) {
+            throw new Error(`Conflicting distribution at the ${recovery} recovery timestamp`);
+        }
+    } else {
+        fs.mkdirSync(folder, { recursive: true });
+        write(file, { blockNumber, timestamp, incentives: [] });
+    }
+    const round = { timestamp, blockNumber, sentOnchain: false };
+    write(path.join(dir, "distribution.json"), [...index, round]);
+    return round;
 }
