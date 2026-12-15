@@ -27,10 +27,16 @@ export function resolveRecoveryBaseline(previous: MerkleData, activeRoot: string
     return result;
 }
 
-export async function readActiveBaseline(previous: MerkleData): Promise<MerkleData> {
+export async function readActiveRoot(): Promise<{ root: string; block: bigint }> {
     const client = await getClient(1);
     if (await client.getChainId() !== 1) throw new Error('Wrong baseline RPC chain');
-    const root = await client.readContract({address: MERKL_CONTRACT, abi: parseAbi(['function root() view returns(bytes32)']), functionName: 'root'});
+    const block = await client.getBlockNumber({ cacheTime: 0 });
+    const root = await client.readContract({address: MERKL_CONTRACT, abi: parseAbi(['function root() view returns(bytes32)']), functionName: 'root', blockNumber: block});
+    return { root, block };
+}
+
+export async function readActiveBaseline(previous: MerkleData): Promise<MerkleData> {
+    const { root } = await readActiveRoot();
     return resolveRecoveryBaseline(previous, root);
 }
 

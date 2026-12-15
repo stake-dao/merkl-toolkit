@@ -16,6 +16,15 @@ on:
         description: "Unique ID for Temporal tracking"
         required: false
         default: ""
+      supersedes:
+        type: string
+        description: "Manual recovery only: exact unresolved SHA, after reconciling both publishers and the signature journal"
+        required: false
+        default: ""
+
+concurrency:
+  group: extra-rewards-generation
+  cancel-in-progress: false
 
 env:
   MORALIS_API_KEY: ${{ secrets.MORALIS_API_KEY }}
@@ -26,6 +35,7 @@ env:
 
 jobs:
   run-operation:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       # Give the default GITHUB_TOKEN write permission to commit and push the
@@ -59,27 +69,37 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       - name: Run merkle generation
+        id: generate
         run: make -f automation/distribution.mk run-merkle
         env:
+          SUPERSEDES: ${{ inputs.supersedes }}
           EXPLORER_KEY: ${{ secrets.ETHERSCAN_TOKEN }}
           WEB3_ALCHEMY_API_KEY: ${{ secrets.WEB3_ALCHEMY_API_KEY}}
           ROUTEMESH_API_KEY: ${{ secrets.ROUTEMESH_API_KEY }}
 
-      - name: Auto-commit merkle data
-        id: auto_commit
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_user_name: GitHub Action Bot
-          commit_user_email: action@github.com
-          commit_author: GitHub Action Bot <action@github.com>
+      - name: Commit the exact candidate
+        if: steps.generate.outputs.changed == 'true'
+        id: candidate
+        env:
+          EXPECTED_HEAD: ${{ steps.generate.outputs.head }}
+          ACCOUNTING_PARENT: ${{ steps.generate.outputs.parent }}
+          EXPECTED_ROOT: ${{ steps.generate.outputs.root }}
+          SUPERSEDES: ${{ inputs.supersedes }}
+        run: |
+          git config user.name 'GitHub Action Bot'
+          git config user.email 'action@github.com'
+          pnpm tsx automation/commit_snapshot.ts
 
       - name: Write job result (success)
         if: success()
+        env:
+          CHANGED: ${{ steps.generate.outputs.changed }}
+          CANDIDATE: ${{ steps.candidate.outputs.commit }}
         run: |
-          if [ "${{ steps.auto_commit.outputs.changes_detected }}" == "true" ]; then
+          if [ "$CHANGED" == "true" ]; then
             echo "✅ New merkle generated and committed"
             cat > /tmp/job_result.json <<EOF
-          {"status":"executed","reason":"New merkle generated and committed","commitHash":"${{ steps.auto_commit.outputs.commit_hash }}"}
+          {"status":"executed","reason":"New merkle generated and committed","commitHash":"$CANDIDATE"}
           EOF
           else
             echo "ℹ️ No merkle changes since last run"
