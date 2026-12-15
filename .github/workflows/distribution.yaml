@@ -128,4 +128,4 @@ jobs:
           name: job-result
           path: /tmp/job_result.json
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 90

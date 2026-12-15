@@ -32,6 +32,8 @@ Le SHA de ce commit est `job-result.commitHash`. Watchdog vérifie ce candidat c
 
 Une activation suivie d'une panne de confirmation se reprend avec le run de publication et la transaction existants. Ne pas relancer la génération ni le publisher pour compléter cette confirmation.
 
+Le workflow conserve `job-result` 90 jours pour permettre une reprise tardive avec le run producteur exact, sous réserve de la politique de rétention GitHub. Cette durée ne vaut pas autorisation de publier : Watchdog doit revérifier le même candidat contre la root encore active, les claims et les fonds actuels, puis Guard exige une observation de moins de 15 minutes. Le commit conserve son cutoff initial ; les rewards ultérieures appartiennent au calcul suivant. Les artefacts déjà expirés ne sont pas restaurés et une preuve manquante reste bloquante. Voir la [procédure de reprise](https://github.com/stake-dao/merkle-watchdog/blob/main/docs/EXTRA_REWARDS.md#recovering-days-or-weeks-later).
+
 ### Adresses cles
 
 | Nom | Adresse | Fichier |
