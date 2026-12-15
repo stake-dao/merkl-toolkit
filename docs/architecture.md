@@ -18,22 +18,6 @@ Le pipeline s'execute en 7 etapes sequentielles depuis `src/main.ts` :
 
 **IMPORTANT** : `refreshCache()` doit TOUJOURS etre le dernier appel dans `main()`. C'est l'etape qui invalide les caches du frontend — elle ne doit s'executer qu'une fois que toutes les donnees (merkle, breakdown) sont finalisees et ecrites sur disque.
 
-### La root active sélectionne le snapshot comptable
-
-Avant les calculs, `main.ts` lit la root active à un bloc Ethereum explicite. `utils/accountingSnapshot.ts` recherche le commit correspondant parmi les 100 dernières révisions de **tout `data/`**, reconstruit son Merkle et restaure ce répertoire complet dans le checkout jetable du workflow, suppressions comprises. Le code reste celui du run. Les curseurs, dettes et caches du breakdown repartent ainsi du même état que les montants cumulés.
-
-Une root absente, un historique Git shallow, une correspondance à la limite de recherche ou plusieurs arbres de données différents pour cette root arrêtent le run. Deux commits contenant exactement le même arbre de données représentent un seul état. La borne de recherche n'établit pas l'unicité au-delà des 100 révisions inspectées.
-
-Si le dernier état Git diffère de cet état actif, le run automatique s'arrête avec le SHA du candidat non résolu. Une reprise manuelle peut fournir `supersedes` avec ce SHA exact, uniquement après réconciliation des deux voies de publication et du journal des signatures. Ce paramètre n'annule aucune signature et ne vaut pas autorisation de publier.
-
-Après les calculs existants, `check()` et le breakdown, une root inchangée fait jeter toutes les modifications locales de données, sans commit ni rafraîchissement des caches. Sinon, `refreshCache()` reste le dernier appel de `main()`. Le workflow relit ensuite la root et la branche attendues, puis publie un seul commit de données avec `Accounting-Parent: <SHA actif>` et, en reprise, `Supersedes: <SHA remplacé>`. Aucun rebase ou push forcé : une modification concurrente arrête la publication Git. Un résultat de push incertain impose une relecture de la branche, sans générer un autre candidat.
-
-Le SHA de ce commit est `job-result.commitHash`. Watchdog vérifie ce candidat contre son parent actif ; Guard publie uniquement le candidat approuvé. Hono sélectionne les preuves, la date et le breakdown depuis le commit de la root active. Il n'existe ni fichier de publication ni commit de finalisation. Le champ historique `sentOnchain` signifie que le Merkle a été écrit, pas qu'une transaction l'a activé.
-
-Une activation suivie d'une panne de confirmation se reprend avec le run de publication et la transaction existants. Ne pas relancer la génération ni le publisher pour compléter cette confirmation.
-
-Le workflow conserve `job-result` 90 jours pour permettre une reprise tardive avec le run producteur exact, sous réserve de la politique de rétention GitHub. Cette durée ne vaut pas autorisation de publier : Watchdog doit revérifier le même candidat contre la root encore active, les claims et les fonds actuels, puis Guard exige une observation de moins de 15 minutes. Le commit conserve son cutoff initial ; les rewards ultérieures appartiennent au calcul suivant. Les artefacts déjà expirés ne sont pas restaurés et une preuve manquante reste bloquante. Voir la [procédure de reprise](https://github.com/stake-dao/merkle-watchdog/blob/main/docs/EXTRA_REWARDS.md#recovering-days-or-weeks-later).
-
 ### Adresses cles
 
 | Nom | Adresse | Fichier |
