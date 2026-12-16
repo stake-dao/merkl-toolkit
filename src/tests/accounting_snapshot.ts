@@ -40,6 +40,7 @@ function fixture(t: { after: (fn: () => void) => void }) {
 
 test('normal generation publishes one candidate, then activation selects it without a pointer commit', t => {
     const { dir, write, a } = fixture(t);
+    assert.throws(() => prepareSnapshot(dir, tree('100').merkleRoot, a), /No unresolved candidate/);
     const snapshot = prepareSnapshot(dir, tree('100').merkleRoot);
     assert.equal(snapshot.parent, a);
     write('data/last_merkle.json', tree('113'));
@@ -60,8 +61,11 @@ test('reviewed replacement restores cursors, debts and deletions before recalcul
     write('data/debts.json', {});
     write('data/rejected-only.json', { timestamp: 20 });
     const b = commit('Rejected B');
+    git(dir, 'commit', '--allow-empty', '-m', 'Code update without accounting changes');
+    git(dir, 'push', 'origin', 'main');
     assert.equal(findActiveSnapshot(dir, b, tree('100').merkleRoot), a);
     assert.throws(() => prepareSnapshot(dir, tree('100').merkleRoot), /Unresolved candidate/);
+    assert.throws(() => prepareSnapshot(dir, tree('100').merkleRoot, git(dir, 'rev-parse', 'HEAD')), /Unresolved candidate/);
     assert.throws(() => prepareSnapshot(dir, tree('100').merkleRoot, a), /Unresolved candidate/);
     const snapshot = prepareSnapshot(dir, tree('100').merkleRoot, b);
     const restored = git(dir, 'write-tree');

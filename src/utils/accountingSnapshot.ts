@@ -46,14 +46,17 @@ export function prepareSnapshot(directory: string, root: string, supersedes?: st
     if (git(directory, 'diff', '--cached', '--name-only')) throw new Error('Index is not clean');
     const head = git(directory, 'rev-parse', 'HEAD');
     const parent = findActiveSnapshot(directory, head, root);
+    if (git(directory, 'rev-parse', `${head}:data`) === git(directory, 'rev-parse', `${parent}:data`)) {
+        if (supersedes) throw new Error('No unresolved candidate to replace');
+        return { head, parent, root };
+    }
+
     const latest = git(directory, 'log', '-1', '--format=%H', head, '--', 'data');
-    const pending = git(directory, 'rev-parse', `${latest}:data`) !== git(directory, 'rev-parse', `${parent}:data`);
-    if (pending ? supersedes !== latest : !!supersedes) {
+    if (supersedes !== latest) {
         throw new Error(`Unresolved candidate ${latest}; reconcile publication before an explicitly reviewed replacement`);
     }
-    if (supersedes && !SHA.test(supersedes)) throw new Error('Invalid replacement SHA');
     git(directory, 'restore', `--source=${parent}`, '--staged', '--worktree', '--', 'data');
-    return { head, parent, root, ...(supersedes ? { supersedes } : {}) };
+    return { head, parent, root, supersedes };
 }
 
 /** No root change means no persisted cursors, debts, archives or holder-cache changes. */
